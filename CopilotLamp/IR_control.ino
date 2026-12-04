@@ -136,6 +136,27 @@ static void IR_Set_Wifi_Mode(uint8_t mode) {
   ESP.restart();
 }
 
+void IR_ShowIpAddress() {
+  const IPAddress address = (espMode == 0U) ? WiFi.softAPIP() : WiFi.localIP();
+  const String ipText = address.toString();
+  loadingFlag = true;
+
+  #if defined(MOSFET_PIN) && defined(MOSFET_LEVEL)
+  digitalWrite(MOSFET_PIN, MOSFET_LEVEL);
+  #endif
+
+  while (!fillString(ipText.c_str(), CRGB::White, false)) {
+    delay(1);
+    ESP.wdtFeed();
+  }
+
+  #if defined(MOSFET_PIN) && defined(MOSFET_LEVEL)
+  digitalWrite(MOSFET_PIN, ONflag ? MOSFET_LEVEL : !MOSFET_LEVEL);
+  #endif
+
+  loadingFlag = true;
+}
+
 void IR_Receive_Handle() {
 
   if (irrecv.decode(&results)) {
@@ -304,6 +325,11 @@ void IR_Digit_Handle(uint8_t digit) {
   uint16_t enteredNumber = Enter_Number;
   Enter_Digit_Count = 0;
   Enter_Number = 0;
+
+  if (enteredNumber == 997U) {
+    IR_ShowIpAddress();
+    return;
+  }
 
   IR_DigitUI_ShowTriple((uint8_t)(enteredNumber / 100U),
                         (uint8_t)(enteredNumber / 10U % 10U),

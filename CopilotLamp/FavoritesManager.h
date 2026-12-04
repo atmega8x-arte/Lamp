@@ -78,14 +78,34 @@ class FavoritesManager
 #endif
     }
 
+    static void ConfigureFavorites(uint8_t running, uint16_t interval, uint16_t dispersion,
+                                   uint8_t useSaved, const uint8_t favoriteModes[])
+    {
+      const uint8_t wasRunning = FavoritesRunning;
+      FavoritesRunning = running ? 1U : 0U;
+      Interval = interval;
+      Dispersion = dispersion;
+      UseSavedFavoritesRunning = useSaved ? 1U : 0U;
+
+      if (FavoritesRunning == 0U || wasRunning == 0U)
+      {
+        nextModeAt = 0U;
+      }
+
+      for (uint8_t i = 0; i < MODE_AMOUNT; i++)
+      {
+        FavoriteModes[i] = favoriteModes[i] ? 1U : 0U;
+      }
+
+#ifdef USE_SHUFFLE_FAVORITES
+      shuffleCurrentIndex = MODE_AMOUNT;
+#endif
+    }
+
     static bool HandleFavorites(                            // функция, обрабатывающая циклическое переключение избранных эффектов; возвращает true, если эффект был переключен
       bool* ONflag,
       uint8_t* currentMode,
       bool* loadingFlag
-      //#ifdef USE_NTP
-      #if defined(USE_NTP) || defined(USE_MANUAL_TIME_SETTING) || defined(GET_TIME_FROM_PHONE)
-      , bool* dawnFlag
-      #endif
       #ifdef RANDOM_SETTINGS_IN_CYCLE_MODE
       , uint8_t* random_on
       , uint8_t* selectedSettings
@@ -94,10 +114,6 @@ class FavoritesManager
     {
       if (FavoritesRunning == 0 ||
           !*ONflag                                          // лампа не переключается на следующий эффект при выключенной матрице
-          //#ifdef USE_NTP
-          #if defined(USE_NTP) || defined(USE_MANUAL_TIME_SETTING) || defined(GET_TIME_FROM_PHONE)
-          || *dawnFlag                                      // лампа не переключается на следующий эффект при включенном будильнике
-          #endif
           || *currentMode == EFF_WHITE_COLOR && FavoriteModes[EFF_WHITE_COLOR] == 0U // лампа не переключается на следующий эффект, если выбран режим Белый свет, и он не в списке режима Цикл
       )
       {

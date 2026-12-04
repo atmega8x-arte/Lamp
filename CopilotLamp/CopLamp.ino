@@ -328,7 +328,6 @@ class Circle;
 // --- ИНИЦИАЛИЗАЦИЯ ОБЪЕКТОВ ----------
 CRGB leds[NUM_LEDS];
 WiFiManager wifiManager;
-WiFiServer wifiServer(ESP_HTTP_PORT);
 WiFiUDP Udp;
 
 #ifdef USE_NTP
@@ -406,13 +405,7 @@ char inputBuffer[MAX_UDP_BUFFER_SIZE];
 static const uint8_t maxDim = max(WIDTH, HEIGHT);
 
 ModeType modes[MODE_AMOUNT];
-AlarmType alarms[7];
-
-static const uint8_t dawnOffsets[] PROGMEM = {5, 10, 15, 20, 25, 30, 40, 50, 60};   // опции для выпадающего списка параметра "время перед 'рассветом'" (будильник); синхронизировано с android приложением
-uint8_t dawnMode;
-bool dawnFlag = false;
 uint32_t thisTime;
-bool manualOff = false;
 
 uint8_t currentMode = 0;
 bool loadingFlag = true;
@@ -427,6 +420,8 @@ bool TimerManager::TimerRunning = false;
 bool TimerManager::TimerHasFired = false;
 uint8_t TimerManager::TimerOption = 1U;
 uint64_t TimerManager::TimeToFire = 0ULL;
+
+#include "WebUI.h"
 
 uint8_t FavoritesManager::FavoritesRunning = 0;
 uint16_t FavoritesManager::Interval = DEFAULT_FAVORITES_INTERVAL;
@@ -463,7 +458,6 @@ void noTimeClear();
 void parseUDP();
 void processInputBuffer(char *inputBuffer, char *outputBuffer, bool generateOutput);
 void sendCurrent(char *outputBuffer);
-void sendAlarms(char *outputBuffer);
 void sendTimer(char *outputBuffer);
 String getValue(String data, char separator, int index);
 
@@ -501,7 +495,6 @@ void noTimeClear();
 void parseUDP();
 void processInputBuffer(char *inputBuffer, char *outputBuffer, bool generateOutput);
 void sendCurrent(char *outputBuffer);
-void sendAlarms(char *outputBuffer);
 void sendTimer(char *outputBuffer);
 String getValue(String data, char separator, int index);
 
@@ -546,6 +539,8 @@ void setup()
 
   Serial.begin(115200);
   Serial.println();
+  Serial.print(F("Причина предыдущего сброса: "));
+  Serial.println(ESP.getResetReason());
   ESP.wdtEnable(WDTO_8S);
 
   IR_Init();
@@ -557,14 +552,6 @@ void setup()
 #endif
 #endif
 
-#ifdef ALARM_PIN                                          // инициализация пина, управляющего будильником в состояние "выключен"
-  pinMode(ALARM_PIN, OUTPUT);
-#ifdef ALARM_LEVEL
-  digitalWrite(ALARM_PIN, !ALARM_LEVEL);
-#endif
-
-
-#endif
   // TELNET
 #if defined(GENERAL_DEBUG) && GENERAL_DEBUG_TELNET
   telnetServer.begin();
@@ -619,7 +606,7 @@ void setup()
 
   // EEPROM
   EepromManager::InitEepromSettings(                        // инициализация EEPROM; запись начального состояния настроек, если их там ещё нет; инициализация настроек лампы значениями из EEPROM
-    modes, alarms, &espMode, &ONflag, &dawnMode, &currentMode, &buttonEnabled,
+    modes, &espMode, &ONflag, &currentMode, &buttonEnabled,
 #ifdef RANDOM_SETTINGS_IN_CYCLE_MODE
     &random_on,
 #endif //ifdef RANDOM_SETTINGS_IN_CYCLE_MODE
@@ -640,25 +627,31 @@ void setup()
   CaptivePortalManager *captivePortalManager = new CaptivePortalManager(&wifiManager);
   if (espMode == 0U)                                        // режим WiFi точки доступа
   {
-    // wifiManager.setConfigPortalBlocking(false);
+    if (!WiFi.mode(WIFI_AP))
+    {
+      LOG.println(F("Не удалось включить режим WiFi точки доступа"));
+    }
 
     if (sizeof(AP_STATIC_IP))
     {
-      LOG.println(F("Используется статический IP адрес WiFi точки доступа"));
-      wifiManager.setAPStaticIPConfig(                      // wifiManager.startConfigPortal использовать нельзя, т.к. он блокирует вычислительный процесс внутри себя, а затем перезагружает ESP, т.е. предназначен только для ввода SSID и пароля
-        IPAddress(AP_STATIC_IP[0], AP_STATIC_IP[1], AP_STATIC_IP[2], AP_STATIC_IP[3]),      // IP адрес WiFi точки доступа
-        IPAddress(AP_STATIC_IP[0], AP_STATIC_IP[1], AP_STATIC_IP[2], 1),                    // первый доступный IP адрес сети
-        IPAddress(255, 255, 255, 0));                                                       // маска подсети
+      const IPAddress apAddress(AP_STATIC_IP[0], AP_STATIC_IP[1], AP_STATIC_IP[2], AP_STATIC_IP[3]);
+      LOG.println(F("Настройка IP адреса WiFi точки доступа"));
+      if (!WiFi.softAPConfig(apAddress, apAddress, IPAddress(255, 255, 255, 0)))
+      {
+        LOG.println(F("Не удалось настроить IP WiFi точки доступа"));
+      }
     }
 
-    WiFi.softAP(AP_NAME, AP_PASS);
+    if (!WiFi.softAP(AP_NAME, AP_PASS, 1U, false, 4U))
+    {
+      LOG.println(F("Не удалось запустить WiFi точку доступа"));
+    }
     //WiFi.softAP(AP_NAME+String("_MQTTid_")+String(ESP.getChipId(), HEX), AP_PASS);// для тех, кому нужно узнать чип-id для mqtt. HEX - в шестнадцатиричном формате, DEC - в десятичном.
 
     LOG.println(F("Старт в режиме WiFi точки доступа"));
     LOG.print(F("IP адрес: "));
     LOG.println(WiFi.softAPIP());
 
-    wifiServer.begin();
   }
   else                                                      // режим WiFi клиента (подключаемся к роутеру, если есть сохранённые SSID и пароль, иначе создаём WiFi точку доступа и запрашиваем их)
   {
@@ -750,6 +743,8 @@ void setup()
   }
   ESP.wdtFeed();
 
+  webUISetup();
+
   LOG.printf_P(PSTR("Порт UDP сервера: %u\n"), localPort);
   Udp.begin(localPort);
 
@@ -784,6 +779,7 @@ void setup()
 
 void loop()
 {
+  webUITick();
   parseUDP();
 
 #ifdef IR_RECEIVER_USE
@@ -839,19 +835,12 @@ void loop()
           &ONflag,
           &currentMode,
           &loadingFlag
-          //#ifdef USE_NTP
-#if defined(USE_NTP) || defined(USE_MANUAL_TIME_SETTING) || defined(GET_TIME_FROM_PHONE)
-          , &dawnFlag
-#endif
 #ifdef RANDOM_SETTINGS_IN_CYCLE_MODE
           , &random_on
           , &selectedSettings
 #endif
         ))
     {
-#ifdef USE_BLYNK
-      updateRemoteBlynkParams();
-#endif
       FastLED.setBrightness(modes[currentMode].Brightness);
       //FastLED.clear(); из-за этой странной строчки между эффектами лампа полностью тухла. зачем так делать?!
       //delay(1); и из-за этой ещё

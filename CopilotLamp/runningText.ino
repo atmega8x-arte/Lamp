@@ -142,8 +142,8 @@ void printTime(uint32_t thisTime, bool onDemand, bool ONflag) // периоди�
 
     while (!fillString(stringTime, letterColor, false)) { delay(1); ESP.wdtFeed(); }
 
-    #if defined(MOSFET_PIN) && defined(MOSFET_LEVEL)        // установка сигнала в пин, управляющий MOSFET транзистором, соответственно состоянию вкл/выкл матрицы или будильника
-    digitalWrite(MOSFET_PIN, ONflag || (dawnFlag && !manualOff) ? MOSFET_LEVEL : !MOSFET_LEVEL);
+    #if defined(MOSFET_PIN) && defined(MOSFET_LEVEL)        // управление MOSFET в соответствии с состоянием матрицы
+    digitalWrite(MOSFET_PIN, ONflag ? MOSFET_LEVEL : !MOSFET_LEVEL);
     #endif
 
     loadingFlag = true;

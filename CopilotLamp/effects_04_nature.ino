@@ -24,6 +24,9 @@ uint8_t wrapY(int8_t y){
 
 void rain(byte backgroundDepth, byte maxBrightness, byte spawnFreq, byte tailLength, CRGB rainColor, bool splashes, bool clouds, bool storm)
 {
+  static uint8_t lightning[WIDTH * HEIGHT];
+  static uint8_t cloudNoise[WIDTH * (HEIGHT * 2U / 5U + 1U)];
+
   ff_x = random16();
   ff_y = random16();
   ff_z = random16();
@@ -84,11 +87,10 @@ void rain(byte backgroundDepth, byte maxBrightness, byte spawnFreq, byte tailLen
     if (storm) {
       //uint8_t lightning[WIDTH][HEIGHT];
       // ESP32 does not like static arrays  https://github.com/espressif/arduino-esp32/issues/2567
-      uint8_t *lightning = (uint8_t *) malloc(WIDTH * HEIGHT);
-      while (lightning == NULL) { Serial.println("lightning malloc failed"); }
-
-
       if (random16() < 72) {    // Odds of a lightning bolt
+        for (uint16_t i = 0; i < sizeof(lightning); i++) {
+          lightning[i] = 0;
+        }
         lightning[scale8(random8(), WIDTH-1) + (HEIGHT-1) * WIDTH] = 255;  // Random starting location
         for(uint8_t ly = HEIGHT-1; ly > 1; ly--) {
           for (uint8_t lx = 1; lx < WIDTH-1; lx++) {
@@ -119,20 +121,14 @@ void rain(byte backgroundDepth, byte maxBrightness, byte spawnFreq, byte tailLen
           }
         }
       }
-      free(lightning);
     }
 
     // Step 6. Add clouds if called for
     if (clouds) {
       uint16_t noiseScale = 250;  // A value of 1 will be so zoomed in, you'll mostly see solid colors. A value of 4011 will be very zoomed out and shimmery
       //const uint16_t cloudHeight = (HEIGHT*0.2)+1;
-      const uint8_t cloudHeight = HEIGHT * 0.4 + 1; // это уже 40% c лишеним, но на высоких матрицах будет чуть меньше
+      const uint8_t cloudHeight = HEIGHT * 2U / 5U + 1U; // это уже 40% c лишеним, но на высоких матрицах будет чуть меньше
 
-      // This is the array that we keep our computed noise values in
-      //static uint8_t noise[WIDTH][cloudHeight];
-      static uint8_t *noise = (uint8_t *) malloc(WIDTH * cloudHeight);
-      
-      while (noise == NULL) { Serial.println("noise malloc failed"); }
       int xoffset = noiseScale * x + hue;
 
       for(uint8_t z = 0; z < cloudHeight; z++) {
@@ -140,8 +136,8 @@ void rain(byte backgroundDepth, byte maxBrightness, byte spawnFreq, byte tailLen
         uint8_t dataSmoothing = 192;
         uint8_t noiseData = qsub8(inoise8(ff_x + xoffset,ff_y + yoffset,ff_z),16);
         noiseData = qadd8(noiseData,scale8(noiseData,39));
-        noise[x * cloudHeight + z] = scale8( noise[x * cloudHeight + z], dataSmoothing) + scale8( noiseData, 256 - dataSmoothing);
-        nblend(leds[XY(x,HEIGHT-z-1)], ColorFromPalette(rainClouds_p, noise[x * cloudHeight + z]), (cloudHeight-z)*(250/cloudHeight));
+        cloudNoise[x * cloudHeight + z] = scale8(cloudNoise[x * cloudHeight + z], dataSmoothing) + scale8(noiseData, 256 - dataSmoothing);
+        nblend(leds[XY(x,HEIGHT-z-1)], ColorFromPalette(rainClouds_p, cloudNoise[x * cloudHeight + z]), (cloudHeight-z)*(250/cloudHeight));
       }
       ff_z ++;
     }

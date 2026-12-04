@@ -4,28 +4,14 @@
  * Схема использования EEPROM памяти:
  * Используются адреса:
  * Начало    Длина    Описание
- *  ***************  массив alarm (будильник рассвет)
- * 0         1        будильник пн вкл/выкл
- * 1-2       2        будильник пн время в минутах от начала суток (0 - 1440), 2 байта
- * 3         1        будильник вт вкл/выкл
- * 4-5       2        будильник вт время в минутах от начала суток (0 - 1440), 2 байта
- * 6         1        будильник ср вкл/выкл
- * 7-8       2        будильник ср время в минутах от начала суток (0 - 1440), 2 байта
- * 9         1        будильник чт вкл/выкл
- * 10-11     2        будильник чт время в минутах от начала суток (0 - 1440), 2 байта
- * 12        1        будильник пт вкл/выкл
- * 13-14     2        будильник пт время в минутах от начала суток (0 - 1440), 2 байта
- * 15        1        будильник сб вкл/выкл
- * 16-17     2        будильник сб время в минутах от начала суток (0 - 1440), 2 байта
- * 18        1        будильник вс вкл/выкл
- * 19-20     2        будильник вс время в минутах от начала суток (0 - 1440), 2 байта
+ * 0-20      21       reserved for legacy alarm settings
  * 
  * ***************** прочие настройки
  * 21        1        признак "кнопка разблокирована"
  * 22        1        режим работы модуля ESP (точка доступа/WiFi клиент)
  * 23        1        состояние лампы (вкл/выкл)
  * 24        1        признак первого запуска (определяет необходимость первоначальной записи всех хранимых настроек)
- * 25        1        время до "рассвета" (dawnMode)
+ * 25        1        reserved for legacy dawn setting
  * 26        1        номер текущего эффекта лампы (currentMode)
  * 27        1        ВКЛ/ВЫКЛ режима случайного выбора настроек эффектов в режиме Цикл
  
@@ -66,7 +52,6 @@
 #define EEPROM_ESP_MODE                      (22U)         // адрес в EEPROM памяти для записи режима работы модуля ESP (точка доступа/WiFi клиент)
 #define EEPROM_LAMP_ON_ADDRESS               (23U)         // адрес в EEPROM памяти для записи состояния лампы (вкл/выкл)
 #define EEPROM_FIRST_RUN_ADDRESS             (24U)         // адрес в EEPROM памяти для записи признака первого запуска (определяет необходимость первоначальной записи всех хранимых настроек)
-#define EEPROM_DAWN_MODE_ADDRESS             (25U)         // адрес в EEPROM памяти для записи времени до "рассвета"
 #define EEPROM_CURRENT_MODE_ADDRESS          (26U)         // адрес в EEPROM памяти для записи номера текущего эффекта лампы
 
 #ifdef RANDOM_SETTINGS_IN_CYCLE_MODE
@@ -76,9 +61,6 @@
 #if defined(BUTTON_CAN_SET_SLEEP_TIMER) && defined(ESP_USE_BUTTON)
 #define EEPROM_BUTTON_SLEEP_TIMER            (28U)         // адрес в EEPROM памяти для записи значения таймера сна, активируемого по кнопке
 #endif  //#if defined(BUTTON_CAN_SET_SLEEP_TIMER) && defined(ESP_USE_BUTTON)
-
-#define EEPROM_ALARM_STRUCT_SIZE             (3U)           // 1 байт - вкл/выкл; 2 байта - время от начала суток в минутах (0 - 1440)
-#define EEPROM_ALARM_START_ADDRESS           (0U)           // начальный адрес в EEPROM памяти для записи настроек будильников
 
 #define EEPROM_MODE_STRUCT_SIZE              (3U)           // 1 байт - яркость; 1 байт - скорость; 1 байт - масштаб
 
@@ -95,7 +77,7 @@
 class EepromManager
 {
   public:
-    static void InitEepromSettings(ModeType modes[], AlarmType alarms[], uint8_t* espMode, bool* onFlag, uint8_t* dawnMode, uint8_t* currentMode, bool* buttonEnabled
+    static void InitEepromSettings(ModeType modes[], uint8_t* espMode, bool* onFlag, uint8_t* currentMode, bool* buttonEnabled
       #ifdef RANDOM_SETTINGS_IN_CYCLE_MODE
       , uint8_t* random_on
       #endif //ifdef RANDOM_SETTINGS_IN_CYCLE_MODE
@@ -121,16 +103,8 @@ class EepromManager
           //EEPROM.commit();
         }
 
-        for (uint8_t i = 0; i < 7; i++)
-        {
-          EEPROM.write(EEPROM_ALARM_START_ADDRESS + EEPROM_ALARM_STRUCT_SIZE * i, alarms[i].State);
-          WriteUint16(EEPROM_ALARM_START_ADDRESS + EEPROM_ALARM_STRUCT_SIZE * i + 1, alarms[i].Time);
-          //EEPROM.commit();
-        }
-
         EEPROM.write(EEPROM_ESP_MODE, ESP_MODE);
         EEPROM.write(EEPROM_LAMP_ON_ADDRESS, 0);
-        EEPROM.write(EEPROM_DAWN_MODE_ADDRESS, 0);
         EEPROM.write(EEPROM_CURRENT_MODE_ADDRESS, 0);
         EEPROM.write(EEPROM_ESP_BUTTON_ENABLED_ADDRESS, 1);
         #ifdef RANDOM_SETTINGS_IN_CYCLE_MODE
@@ -151,12 +125,6 @@ class EepromManager
         EEPROM.get(EEPROM_MODES_START_ADDRESS + EEPROM_MODE_STRUCT_SIZE * i, modes[i]);
       }
 
-      for (uint8_t i = 0; i < 7; i++)
-      {
-        alarms[i].State = EEPROM.read(EEPROM_ALARM_START_ADDRESS + EEPROM_ALARM_STRUCT_SIZE * i);
-        alarms[i].Time = ReadInt16(EEPROM_ALARM_START_ADDRESS + EEPROM_ALARM_STRUCT_SIZE * i + 1);
-      }
-
       readFavoritesSettings();
 
       *espMode = (uint8_t)EEPROM.read(EEPROM_ESP_MODE);
@@ -165,7 +133,6 @@ class EepromManager
 #else
       *onFlag = (bool)EEPROM.read(EEPROM_LAMP_ON_ADDRESS);
 #endif
-      *dawnMode = EEPROM.read(EEPROM_DAWN_MODE_ADDRESS);
       *currentMode = EEPROM.read(EEPROM_CURRENT_MODE_ADDRESS);
       if (*currentMode >= MODE_AMOUNT)
         *currentMode = 0U;
@@ -220,13 +187,6 @@ class EepromManager
       }
     }
     
-    static void SaveAlarmsSettings(uint8_t* alarmNumber, AlarmType alarms[])
-    {
-      EEPROM.write(EEPROM_ALARM_START_ADDRESS + EEPROM_ALARM_STRUCT_SIZE * (*alarmNumber), alarms[*alarmNumber].State);
-      WriteUint16(EEPROM_ALARM_START_ADDRESS + EEPROM_ALARM_STRUCT_SIZE * (*alarmNumber) + 1, alarms[*alarmNumber].Time);
-      EEPROM.commit();
-    }
-
     static void SaveEspMode(uint8_t* espMode)
     {
       EEPROM.write(EEPROM_ESP_MODE, *espMode);
@@ -240,12 +200,6 @@ class EepromManager
 //      EEPROM.commit();
 //#endif
 //    }
-
-    static void SaveDawnMode(uint8_t* dawnMode)
-    {
-      EEPROM.write(EEPROM_DAWN_MODE_ADDRESS, *dawnMode);
-      EEPROM.commit();
-    }
 
     static void SaveButtonEnabled(bool* buttonEnabled)
     {

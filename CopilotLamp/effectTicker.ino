@@ -16,7 +16,6 @@ extern uint16_t FPSdelay;
 
 void effectsTick()
 {
-  if (!dawnFlag)
   {
     // ------------------------------------- у эффектов до EFF_MATRIX (все перед Матрицей) бегунок Скорость не регулирует задержку между кадрами
     uint32_t delayMs;

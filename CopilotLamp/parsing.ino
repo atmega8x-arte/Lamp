@@ -197,73 +197,12 @@ void processInputBuffer(char *inputBuffer, char *outputBuffer, bool generateOutp
 
   else if (!strncmp_P(inputBuffer, PSTR("P_ON"), 4))
   {
-    if (dawnFlag) {
-      manualOff = true;
-      dawnFlag = false;
-    } else {
-      togglePower(true);
-    }
+    togglePower(true);
   }
 
   else if (!strncmp_P(inputBuffer, PSTR("P_OFF"), 5))
   {
-    if (dawnFlag) {
-      manualOff = true;
-      dawnFlag = false;
-    } else {
-      togglePower(false);
-
-#if (USE_MQTT)
-      if (espMode == 1U)
-      {
-        MqttManager::needToPublish = true;
-      }
-#endif
-
-    }
-  }
-
-  else if (!strncmp_P(inputBuffer, PSTR("ALM_"), 4)) { // сокращаем GET и SET для ускорения регулярного цикла
-    if (!strncmp_P(inputBuffer, PSTR("ALM_SET"), 7))
-    {
-      uint8_t alarmNum = (char)inputBuffer[7] - '0';
-      alarmNum -= 1;
-      if (strstr_P(inputBuffer, PSTR("ON")) - inputBuffer == 9)
-      {
-        alarms[alarmNum].State = true;
-        sendAlarms(inputBuffer);
-      }
-      else if (strstr_P(inputBuffer, PSTR("OFF")) - inputBuffer == 9)
-      {
-        alarms[alarmNum].State = false;
-        sendAlarms(inputBuffer);
-      }
-      else
-      {
-        strcpy(buff, inputBuffer + 8);
-        alarms[alarmNum].Time = atoi(buff);
-        sendAlarms(inputBuffer);
-      }
-      EepromManager::SaveAlarmsSettings(&alarmNum, alarms);
-
-#if (USE_MQTT)
-      if (espMode == 1U)
-      {
-        strcpy(MqttManager::mqttBuffer, inputBuffer);
-        MqttManager::needToPublish = true;
-      }
-#endif
-    }
-    else
-      sendAlarms(inputBuffer);
-  }
-
-  else if (!strncmp_P(inputBuffer, PSTR("DAWN"), 4))
-  {
-    strcpy(buff, inputBuffer + 4);
-    dawnMode = atoi(buff) - 1;
-    EepromManager::SaveDawnMode(&dawnMode);
-    sendAlarms(inputBuffer);
+    togglePower(false);
 
 #if (USE_MQTT)
     if (espMode == 1U)
@@ -448,9 +387,6 @@ void processInputBuffer(char *inputBuffer, char *outputBuffer, bool generateOutp
       selectedSettings = 0U;
       updateSets();
       sendCurrent(inputBuffer);
-#ifdef USE_BLYNK
-      updateRemoteBlynkParams();
-#endif
     }
 #ifdef RANDOM_SETTINGS_IN_CYCLE_MODE
     else if (!strncmp_P(inputBuffer, PSTR("RND_ON"), 6)) // включить выбор случайных настроек в режиме Цикл
@@ -574,82 +510,10 @@ void processInputBuffer(char *inputBuffer, char *outputBuffer, bool generateOutp
       restoreSettings();
       updateSets();
       showWarning(CRGB::Blue, 2000U, 500U);                    // мигание синим цветом 2 секунды
-#ifdef USE_BLYNK
-      updateRemoteBlynkParams();
-#endif
-    }
-    else if (!strncmp_P(inputBuffer, PSTR("TXT-alarm"), 9) && (BUFF.length() > 12) && (char)inputBuffer[10] == '=') {
-      // 0000000000111111
-      // 0123456789012345
-      // TXT-alarm4=07:25
-      // TXT-alarm5=on
-      // TXT-alarm2=off
-      bool isError = false;
-      uint8_t alarmNum = (char)inputBuffer[9] - '0' - 1U;
-      if (strstr_P(inputBuffer, PSTR("on")) - inputBuffer == 11 && alarmNum < 7U)
-      {
-        alarms[alarmNum].State = true;
-      }
-      else if (strstr_P(inputBuffer, PSTR("off")) - inputBuffer == 11 && alarmNum < 7U)
-      {
-        alarms[alarmNum].State = false;
-      }
-      else if (BUFF.length() > 15)
-      {
-        uint8_t mtH = BUFF.substring(11, 13).toInt();
-        uint8_t mtM = BUFF.substring(14, 16).toInt();
-        if (mtH < 24U && mtM < 60U && alarmNum < 7U) {
-          alarms[alarmNum].Time = mtH * 60U + mtM;
-          alarms[alarmNum].State = true;
-        }
-        else
-          isError = true;
-      }
-      else
-        isError = true;
-
-      if (isError) {
-#ifdef USE_BLYNK
-        Blynk.setProperty(V6, "label", String("Ошибка!"));
-#endif
-        showWarning(CRGB::Red, 2000U, 500U);      // мигание красным цветом 2 секунды (ошибка)
-      }
-      else {
-#ifdef USE_BLYNK
-        Blynk.setProperty(V6, "label", String("Рассвет в ") + String(alarmNum + 1U) + String("й д.н. ") + String(alarms[alarmNum].State ? String((uint8_t)(alarms[alarmNum].Time / 600U)) + String((uint8_t)(alarms[alarmNum].Time / 60U % 10U)) + ':' + String(alarms[alarmNum].Time % 60U / 10U) + String(alarms[alarmNum].Time % 60U % 10U) : "ВЫКЛЮЧЕН"));
-#endif
-        showWarning(CRGB::Blue, 2000U, 500U);     // мигание голубым цветом 2 секунды (2 раза) - будильник установлен
-
-        EepromManager::SaveAlarmsSettings(&alarmNum, alarms);
-      }
-    }
-    else if (!strncmp_P(inputBuffer, PSTR("TXT-dawn="), 9)) {
-      strcpy(buff, inputBuffer + 9);
-      uint8_t temp = atoi(buff);
-      if (temp) {
-        //dawnOffsets[dawnMode] PROGMEM = {5, 10, 15, 20, 25, 30, 40, 50, 60};
-        dawnMode = 0U;
-        for (uint8_t i = 1; i < 9; i++)
-          if (temp >= pgm_read_byte(&dawnOffsets[i]))
-            dawnMode = i;
-          else
-            break;
-        EepromManager::SaveDawnMode(&dawnMode);
-        showWarning(CRGB::Blue, 2000U, 500U);                    // мигание синим цветом 2 секунды
-      }
-      else {
-        showWarning(CRGB::Red, 2000U, 500U);                     // мигание красным цветом 2 секунды (ошибка)
-      }
-#ifdef USE_BLYNK
-      Blynk.setProperty(V6, "label", String("Рассвет начнётся за ") + String(pgm_read_byte(&dawnOffsets[dawnMode])) + String(" мин."));
-#endif
     }
     else if (!strncmp_P(inputBuffer, PSTR("TXT-timer=off"), 13)) {
       TimerManager::TimerRunning = false;
       showWarning(CRGB::Blue, 2000U, 500U);                    // мигание синим цветом 2 секунды
-#ifdef USE_BLYNK
-      Blynk.setProperty(V6, "label", String("Таймер отключен"));
-#endif
     }
     else if (!strncmp_P(inputBuffer, PSTR("TXT-timer="), 10)) {
       strcpy(buff, inputBuffer + 10);
@@ -665,15 +529,9 @@ void processInputBuffer(char *inputBuffer, char *outputBuffer, bool generateOutp
         TimerManager::TimeToFire = millis() + temp * 60UL * 1000UL;
         TimerManager::TimerRunning = true;
         showWarning(CRGB::Blue, 2000U, 500U);                    // мигание синим цветом 2 секунды
-#ifdef USE_BLYNK
-        Blynk.setProperty(V6, "label", String("Выключение через ") + String(temp) + String(" мин."));
-#endif
       }
       else {
         showWarning(CRGB::Red, 2000U, 500U);                     // мигание красным цветом 2 секунды (ошибка)
-#ifdef USE_BLYNK
-        Blynk.setProperty(V6, "label", TimerManager::TimerRunning ? String("Выключение через ") + String((uint16_t)floor((TimerManager::TimeToFire - millis()) / 60000U)) + String(" мин.") : String("Таймер отключен"));
-#endif
       }
     }
 #ifdef RANDOM_SETTINGS_IN_CYCLE_MODE
@@ -832,23 +690,6 @@ void sendCurrent(char *outputBuffer)
   time_t currentTicks = millis() / 1000UL;
   sprintf_P(outputBuffer + strlen(outputBuffer), PSTR(" %02u:%02u:%02u"), hour(currentTicks), minute(currentTicks), second(currentTicks));
 #endif
-}
-
-void sendAlarms(char *outputBuffer)
-{
-  strcpy_P(outputBuffer, PSTR("ALMS"));
-
-  for (byte i = 0; i < 7; i++)
-  {
-    sprintf_P(outputBuffer, PSTR("%s %u"), outputBuffer, (uint8_t)alarms[i].State);
-  }
-
-  for (byte i = 0; i < 7; i++)
-  {
-    sprintf_P(outputBuffer, PSTR("%s %u"), outputBuffer, alarms[i].Time);
-  }
-
-  sprintf_P(outputBuffer, PSTR("%s %u"), outputBuffer, dawnMode + 1);
 }
 
 void sendTimer(char *outputBuffer)

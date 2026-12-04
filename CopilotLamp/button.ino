@@ -21,14 +21,7 @@ void buttonTick()
   // однократное нажатие
   if (clickCount == 1U)
   {
-    if (dawnFlag) {
-  manualOff = true;
-  dawnFlag = false;
-  FastLED.setBrightness(modes[currentMode].Brightness);
-  togglePower(false);
-} else {
-  togglePower(!ONflag);
-}
+    togglePower(!ONflag);
     settChanged = true;
     eepromTimeout = millis();
     loadingFlag = true;
@@ -147,22 +140,7 @@ void buttonTick()
   // пятикратное нажатие
   else if (clickCount == 5U)                                     // вывод IP на лампу
   {
-    if (espMode == 1U)
-    {
-      loadingFlag = true;
-      
-      #if defined(MOSFET_PIN) && defined(MOSFET_LEVEL)      // установка сигнала в пин, управляющий MOSFET транзистором, матрица должна быть включена на время вывода текста
-      digitalWrite(MOSFET_PIN, MOSFET_LEVEL);
-      #endif
-
-      while(!fillString(WiFi.localIP().toString().c_str(), CRGB::White, false)) { delay(1); ESP.wdtFeed(); }
-
-      #if defined(MOSFET_PIN) && defined(MOSFET_LEVEL)      // установка сигнала в пин, управляющий MOSFET транзистором, соответственно состоянию вкл/выкл матрицы или будильника
-      digitalWrite(MOSFET_PIN, ONflag || (dawnFlag && !manualOff) ? MOSFET_LEVEL : !MOSFET_LEVEL);
-      #endif
-
-      loadingFlag = true;
-    }
+    IR_ShowIpAddress();
   }
 
 

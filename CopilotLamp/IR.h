@@ -48,6 +48,7 @@ extern uint8_t espMode;
 
 // Функции, реализованные в IR_control.ino
 void IR_Init();
+void IR_ShowIpAddress();
 void IR_Receive_Handle();
 void IR_Receive_Button_Handle();
 void IR_Random_Effect();
